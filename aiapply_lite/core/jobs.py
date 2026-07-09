@@ -29,15 +29,15 @@ _ANYWHERE_TERMS = ("worldwide", "anywhere", "remote", "global")
 # Country -> two-letter Adzuna code and location-name aliases used for
 # best-effort filtering of the keyless (remote-focused) sources.
 _COUNTRY_ALIASES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "united kingdom": ("gb", ("united kingdom", "uk", "u.k.", "england", "britain", "gb")),
-    "uk": ("gb", ("united kingdom", "uk", "u.k.", "england", "britain", "gb")),
+    "united kingdom": ("gb", ("united kingdom", "uk", "england", "britain", "gb")),
+    "uk": ("gb", ("united kingdom", "uk", "england", "britain", "gb")),
     "germany": ("de", ("germany", "deutschland", "de")),
     "netherlands": ("nl", ("netherlands", "holland", "nl")),
     "france": ("fr", ("france", "fr")),
     "spain": ("es", ("spain", "espana", "es")),
     "italy": ("it", ("italy", "italia", "it")),
-    "united states": ("us", ("united states", "usa", "u.s.", "us")),
-    "usa": ("us", ("united states", "usa", "u.s.", "us")),
+    "united states": ("us", ("united states", "usa", "us")),
+    "usa": ("us", ("united states", "usa", "us")),
     "canada": ("ca", ("canada", "ca")),
     "australia": ("au", ("australia", "au")),
     "india": ("in", ("india", "in")),
@@ -100,19 +100,35 @@ def adzuna_country_code(country: str) -> str:
     return settings.adzuna_country
 
 
+_WORD_RE = re.compile(r"[a-z0-9]+")
+
+
+def _alias_in(alias: str, loc: str, tokens: set[str]) -> bool:
+    """Match multi-word aliases as substrings and single words as whole tokens.
+
+    Whole-token matching for short aliases (e.g. ``"it"``, ``"in"``, ``"eu"``)
+    avoids substring collisions such as ``"it"`` inside ``"United States"`` or
+    ``"in"`` inside ``"Berlin"``.
+    """
+    if " " in alias:
+        return alias in loc
+    return alias in tokens
+
+
 def _location_matches(location: str, country: str) -> bool:
     """Best-effort check that a remote job's location suits the target country/region."""
     country = country.strip().lower()
     if not country:
         return True
     loc = location.lower()
-    if any(term in loc for term in _ANYWHERE_TERMS):
+    tokens = set(_WORD_RE.findall(loc))
+    if any(term in tokens for term in _ANYWHERE_TERMS):
         return True
     if country in _REGION_ALIASES:
-        return any(alias in loc for alias in _REGION_ALIASES[country])
+        return any(_alias_in(alias, loc, tokens) for alias in _REGION_ALIASES[country])
     if country in _COUNTRY_ALIASES:
-        return any(alias in loc for alias in _COUNTRY_ALIASES[country][1])
-    return country in loc
+        return any(_alias_in(alias, loc, tokens) for alias in _COUNTRY_ALIASES[country][1])
+    return _alias_in(country, loc, tokens)
 
 
 def _filter_by_country(jobs: list[Job], country: str) -> list[Job]:

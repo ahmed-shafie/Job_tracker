@@ -37,6 +37,19 @@ def test_location_matches_country_and_region() -> None:
     assert not jobs._location_matches("Tokyo, Japan", "europe")
 
 
+def test_location_matches_no_substring_collisions() -> None:
+    # Short codes must match as whole words, not as substrings of other names.
+    assert not jobs._location_matches("United States", "italy")  # "it" in "united"
+    assert not jobs._location_matches("Berlin, Germany", "india")  # "in" in "berlin"
+    assert not jobs._location_matches("San Francisco", "france")  # "fr" in "francisco"
+    assert not jobs._location_matches("United States", "spain")  # "es" in "states"
+    assert not jobs._location_matches("Berlin, Germany", "belgium")  # "be" in "berlin"
+    assert not jobs._location_matches("Reuters HQ", "europe")  # "eu" in "reuters"
+    # But a genuine country-code token should still match.
+    assert jobs._location_matches("Mumbai, IN", "india")
+    assert jobs._location_matches("London, UK", "uk")
+
+
 def test_adzuna_country_code_mapping() -> None:
     assert jobs.adzuna_country_code("Germany") == "de"
     assert jobs.adzuna_country_code("United Kingdom") == "gb"
