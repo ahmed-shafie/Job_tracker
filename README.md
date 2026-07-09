@@ -18,6 +18,10 @@ run on your own PC with no per-use cost and full privacy.
   **"Open application page"** button to the employer's own form.
 - **Applications tracker** — save jobs and move them through `Saved → Applied → Interviewing →
   Offer / Rejected`, with the tailored documents and notes kept per application.
+- **Email sync (Gmail, read-only)** — scan your inbox, match emails to tracked applications by
+  company, and detect status changes (application received, interview invite, offer, rejection).
+  Proposed updates are shown for you to confirm before anything is changed; nothing is ever sent.
+  See "Gmail sync setup" below.
 
 Everything runs against a **local Ollama** model by default, so there are no API keys or costs.
 
@@ -60,9 +64,30 @@ All optional — see `.env.example`. Highlights:
 | `AIAPPLY_JOB_SOURCES` | `remotive,remoteok,adzuna,mock` | `remotive,remoteok` |
 | `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` | enable the Adzuna source | _(unset)_ |
 | `TAVILY_API_KEY` | live web context for company research | _(unset)_ |
+| `GMAIL_CREDENTIALS_PATH` | OAuth client file for Gmail sync | `aiapply_lite/data/gmail_credentials.json` |
+| `GMAIL_TOKEN_PATH` | cached OAuth token (auto-created) | `aiapply_lite/data/gmail_token.json` |
+| `GMAIL_QUERY` | Gmail search used when scanning | `newer_than:90d category:primary` |
+| `GMAIL_MAX_RESULTS` | max messages scanned per sync | `50` |
 
 Without keys the app still works: keyless job sources + the LLM's own knowledge for
 company research. Every feature degrades gracefully if Ollama is offline.
+
+## Gmail sync setup (optional, read-only)
+
+To let the **Applications** tab detect status changes from your inbox:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create (or pick) a project.
+2. **APIs & Services → Library →** enable the **Gmail API**.
+3. **APIs & Services → OAuth consent screen →** choose *External*, fill the basics, and add your
+   own Google address under **Test users**.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID →** application type
+   **Desktop app**. Download the JSON.
+5. Save it as `aiapply_lite/data/gmail_credentials.json` (or set `GMAIL_CREDENTIALS_PATH`).
+6. In the app open **Applications → Sync from email (Gmail) → Scan inbox**. The first scan opens a
+   browser for one-time consent (scope `gmail.readonly`); the token is cached locally afterwards.
+
+The scope is read-only — the app can never send, modify, or delete mail. Detected changes are shown
+for you to confirm before the tracker is updated.
 
 ## Development
 
