@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-import streamlit as st
+import sys
+from pathlib import Path
 
-from aiapply_lite.config import settings
-from aiapply_lite.core import cv, generate, jobs, matching, roadmap, storage
-from aiapply_lite.core.company import research_company
-from aiapply_lite.core.llm import get_client
-from aiapply_lite.models import CompanyReport, CVProfile, Job, MatchResult
+# `streamlit run aiapply_lite/app.py` puts this file's own directory on sys.path,
+# not the repo root, so the `aiapply_lite` package would not be importable.
+# Add the repo root explicitly so the app runs from anywhere.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+import streamlit as st  # noqa: E402
+
+from aiapply_lite.config import settings  # noqa: E402
+from aiapply_lite.core import cv, generate, jobs, matching, roadmap, storage  # noqa: E402
+from aiapply_lite.core.company import research_company  # noqa: E402
+from aiapply_lite.core.llm import get_client  # noqa: E402
+from aiapply_lite.models import CompanyReport, CVProfile, Job, MatchResult  # noqa: E402
 
 
 def _get_profile() -> CVProfile | None:
