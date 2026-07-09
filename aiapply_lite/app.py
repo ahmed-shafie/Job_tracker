@@ -19,7 +19,9 @@ import streamlit as st  # noqa: E402
 from aiapply_lite.config import settings  # noqa: E402
 from aiapply_lite.core import apply, cv, email_sync, generate, jobs, matching, roadmap, storage  # noqa: E402
 from aiapply_lite.core.company import research_company  # noqa: E402
+from aiapply_lite.core.email_sync import EmailSyncError  # noqa: E402
 from aiapply_lite.core.gmail_client import GmailError, gmail_available  # noqa: E402
+from aiapply_lite.core.imap_client import IMAPError  # noqa: E402
 from aiapply_lite.core.llm import get_client  # noqa: E402
 from aiapply_lite.models import (  # noqa: E402
     APPLICATION_STATUSES,
@@ -260,29 +262,38 @@ def tab_company() -> None:
 
 
 def _render_inbox_sync() -> None:
-    """Gmail sync control: scan the inbox and propose status changes to confirm."""
-    with st.expander("Sync from email (Gmail)", expanded=False):
-        if not gmail_available():
-            st.info(
-                "Gmail sync needs the Google client libraries. Install with:\n\n"
-                "`pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib`"
+    """Email sync control: scan the inbox and propose status changes to confirm."""
+    with st.expander("Sync from email", expanded=False):
+        backend = settings.email_sync_backend
+        if backend == "imap":
+            st.caption(
+                f"IMAP: `{settings.imap_user}` on `{settings.imap_host}` "
+                f"(read-only, last {settings.imap_days} days)"
             )
+        elif backend == "gmail":
+            st.caption(
+                f"Gmail API: `{settings.gmail_query}` (read-only, last {settings.gmail_max_results} messages)"
+            )
+        else:
+            st.info(
+                "No mailbox connected yet. Simplest option (Gmail): enable 2-Step Verification, "
+                "create an **App Password** at https://myaccount.google.com/apppasswords, then set "
+                "`IMAP_USER` (your address) and `IMAP_PASSWORD` (the App Password) in your `.env`. "
+                "Alternatively use the Gmail API — see the README."
+            )
+            if not gmail_available():
+                st.caption(
+                    "Gmail API libraries not installed (optional): "
+                    "`pip install google-api-python-client google-auth-oauthlib google-auth-httplib2`"
+                )
             return
-        if not settings.gmail_configured:
-            st.info(
-                "Add your Gmail OAuth client file (Google Cloud → APIs & Services → Credentials → "
-                "OAuth client ID, type **Desktop app**) at "
-                f"`{settings.gmail_credentials_path}`, then click Scan. First scan opens a browser "
-                "for one-time read-only consent."
-            )
-        st.caption(f"Query: `{settings.gmail_query}` (read-only, last {settings.gmail_max_results} messages)")
-        if st.button("Scan inbox", key="gmail_scan"):
+        if st.button("Scan inbox", key="email_scan"):
             try:
                 with st.spinner("Reading recent emails and matching to your applications..."):
                     result = email_sync.scan_inbox()
                 st.session_state["gmail_signals"] = result.signals
                 st.session_state["gmail_scanned"] = result.scanned
-            except GmailError as exc:
+            except (GmailError, IMAPError, EmailSyncError) as exc:
                 st.error(str(exc))
                 return
 

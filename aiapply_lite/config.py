@@ -64,6 +64,14 @@ class Settings:
         )
     )
 
+    # --- IMAP (simpler email sync: address + App Password, no OAuth) ---
+    imap_host: str = field(default_factory=lambda: _env("IMAP_HOST", "imap.gmail.com"))
+    imap_port: int = field(default_factory=lambda: int(_env("IMAP_PORT", "993")))
+    imap_user: str = field(default_factory=lambda: _env("IMAP_USER", ""))
+    imap_password: str = field(default_factory=lambda: _env("IMAP_PASSWORD", ""))
+    imap_mailbox: str = field(default_factory=lambda: _env("IMAP_MAILBOX", "INBOX"))
+    imap_days: int = field(default_factory=lambda: int(_env("IMAP_DAYS", "90")))
+
     # --- Storage ---
     data_dir: Path = field(default_factory=lambda: Path(_env("AIAPPLY_DATA_DIR", str(DATA_DIR))))
 
@@ -83,6 +91,19 @@ class Settings:
     def gmail_configured(self) -> bool:
         """True if OAuth client credentials or a cached token exist on disk."""
         return Path(self.gmail_credentials_path).exists() or Path(self.gmail_token_path).exists()
+
+    @property
+    def imap_enabled(self) -> bool:
+        return bool(self.imap_user and self.imap_password)
+
+    @property
+    def email_sync_backend(self) -> str:
+        """Which mailbox backend is available: 'imap', 'gmail', or ''."""
+        if self.imap_enabled:
+            return "imap"
+        if self.gmail_configured:
+            return "gmail"
+        return ""
 
 
 settings = Settings()

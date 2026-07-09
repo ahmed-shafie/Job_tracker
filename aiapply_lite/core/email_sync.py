@@ -4,12 +4,29 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from aiapply_lite.core import gmail_client, storage
-from aiapply_lite.core.email_status import ScanResult, StatusSignal, scan_emails
+from aiapply_lite.config import settings
+from aiapply_lite.core import gmail_client, imap_client, storage
+from aiapply_lite.core.email_status import EmailMessage, ScanResult, StatusSignal, scan_emails
+
+
+class EmailSyncError(RuntimeError):
+    """Raised when no mailbox backend is configured for syncing."""
+
+
+def _fetch_messages() -> list[EmailMessage]:
+    backend = settings.email_sync_backend
+    if backend == "imap":
+        return imap_client.fetch_recent_messages()
+    if backend == "gmail":
+        return gmail_client.fetch_recent_messages()
+    raise EmailSyncError(
+        "No email backend configured. Set IMAP_USER + IMAP_PASSWORD (Gmail App Password), "
+        "or add a Gmail OAuth client file for the API backend."
+    )
 
 
 def scan_inbox() -> ScanResult:
-    """Fetch recent Gmail messages and detect status changes for tracked jobs.
+    """Fetch recent messages and detect status changes for tracked jobs.
 
     Read-only: this does not modify the tracker. Callers review the returned
     signals and confirm before applying them via ``apply_signals``.
@@ -17,7 +34,7 @@ def scan_inbox() -> ScanResult:
     records = storage.load_applications()
     if not records:
         return ScanResult(scanned=0)
-    messages = gmail_client.fetch_recent_messages()
+    messages = _fetch_messages()
     return scan_emails(messages, records)
 
 

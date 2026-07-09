@@ -72,9 +72,29 @@ All optional — see `.env.example`. Highlights:
 Without keys the app still works: keyless job sources + the LLM's own knowledge for
 company research. Every feature degrades gracefully if Ollama is offline.
 
-## Gmail sync setup (optional, read-only)
+## Email sync setup (optional, read-only)
 
-To let the **Applications** tab detect status changes from your inbox:
+The **Applications** tab can scan your inbox and detect status changes. Two backends are supported;
+pick whichever you prefer. Both are **read-only** — the app can never send, modify, or delete mail —
+and every detected change is shown for you to confirm before the tracker is updated.
+
+### Option A — IMAP + App Password (simplest, no Google Cloud)
+
+Recommended. Uses only Python's standard library.
+
+1. Enable **2-Step Verification** on your Google account.
+2. Create an **App Password** at https://myaccount.google.com/apppasswords (choose "Mail").
+3. Put these in your `.env` (Gmail's IMAP host is the default):
+   ```bash
+   IMAP_USER=you@gmail.com
+   IMAP_PASSWORD=your-16-char-app-password
+   ```
+4. In the app open **Applications → Sync from email → Scan inbox**.
+
+> A normal account password will **not** work — Google blocks it. You must use an App Password
+> (which requires 2-Step Verification). Any IMAP mailbox works via `IMAP_HOST` / `IMAP_PORT`.
+
+### Option B — Gmail API + OAuth (no password stored)
 
 1. In [Google Cloud Console](https://console.cloud.google.com/) create (or pick) a project.
 2. **APIs & Services → Library →** enable the **Gmail API**.
@@ -82,12 +102,12 @@ To let the **Applications** tab detect status changes from your inbox:
    own Google address under **Test users**.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID →** application type
    **Desktop app**. Download the JSON.
-5. Save it as `aiapply_lite/data/gmail_credentials.json` (or set `GMAIL_CREDENTIALS_PATH`).
-6. In the app open **Applications → Sync from email (Gmail) → Scan inbox**. The first scan opens a
-   browser for one-time consent (scope `gmail.readonly`); the token is cached locally afterwards.
+5. Save it as `aiapply_lite/data/gmail_credentials.json` (or set `GMAIL_CREDENTIALS_PATH`) and
+   `pip install google-api-python-client google-auth-oauthlib google-auth-httplib2`.
+6. In the app open **Applications → Sync from email → Scan inbox**. The first scan opens a browser
+   for one-time consent (scope `gmail.readonly`); the token is cached locally afterwards.
 
-The scope is read-only — the app can never send, modify, or delete mail. Detected changes are shown
-for you to confirm before the tracker is updated.
+If both are configured, IMAP takes precedence.
 
 ## Development
 
