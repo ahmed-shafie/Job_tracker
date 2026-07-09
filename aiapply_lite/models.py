@@ -66,6 +66,10 @@ class CVProfile:
     years_experience: float = 0.0
     titles_held: list[str] = field(default_factory=list)
     education: list[str] = field(default_factory=list)
+    email: str = ""
+    phone: str = ""
+    location: str = ""
+    links: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -77,6 +81,10 @@ class CVProfile:
             "years_experience": self.years_experience,
             "titles_held": self.titles_held,
             "education": self.education,
+            "email": self.email,
+            "phone": self.phone,
+            "location": self.location,
+            "links": self.links,
         }
 
     @classmethod
@@ -90,6 +98,10 @@ class CVProfile:
             years_experience=_as_float(data.get("years_experience")),
             titles_held=[str(s) for s in _as_list(data.get("titles_held"))],
             education=[str(s) for s in _as_list(data.get("education"))],
+            email=str(data.get("email", "")),
+            phone=str(data.get("phone", "")),
+            location=str(data.get("location", "")),
+            links=[str(s) for s in _as_list(data.get("links"))],
         )
 
 
@@ -102,6 +114,70 @@ class CompanyReport:
     recent_news: str = ""
     tech_stack: str = ""
     sources: list[str] = field(default_factory=list)
+
+
+APPLICATION_STATUSES = ["Saved", "Applied", "Interviewing", "Offer", "Rejected"]
+
+
+@dataclass
+class ApplicationRecord:
+    """A tracked job application with its status and generated documents."""
+
+    job: Job
+    status: str = "Saved"
+    resume: str = ""
+    cover_letter: str = ""
+    notes: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+
+    @property
+    def key(self) -> str:
+        return application_key(self.job.source, self.job.external_id)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "job": self.job.to_dict(),
+            "status": self.status,
+            "resume": self.resume,
+            "cover_letter": self.cover_letter,
+            "notes": self.notes,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> ApplicationRecord:
+        job_data = data.get("job")
+        job = job_from_dict(job_data if isinstance(job_data, dict) else {})
+        return cls(
+            job=job,
+            status=str(data.get("status", "Saved")) or "Saved",
+            resume=str(data.get("resume", "")),
+            cover_letter=str(data.get("cover_letter", "")),
+            notes=str(data.get("notes", "")),
+            created_at=str(data.get("created_at", "")),
+            updated_at=str(data.get("updated_at", "")),
+        )
+
+
+def application_key(source: str, external_id: str) -> str:
+    return f"{source}:{external_id}"
+
+
+def job_from_dict(data: dict[str, object]) -> Job:
+    return Job(
+        source=str(data.get("source", "")),
+        external_id=str(data.get("external_id", "")),
+        title=str(data.get("title", "")),
+        company=str(data.get("company", "")),
+        location=str(data.get("location", "")),
+        url=str(data.get("url", "")),
+        description=str(data.get("description", "")),
+        tags=[str(t) for t in _as_list(data.get("tags"))],
+        salary=str(data.get("salary", "")),
+        posted_at=str(data.get("posted_at", "")),
+    )
 
 
 def _as_list(value: object) -> list[object]:

@@ -49,6 +49,29 @@ class Settings:
     # --- Web search for company research (optional) ---
     tavily_api_key: str = field(default_factory=lambda: _env("TAVILY_API_KEY", ""))
 
+    # --- Gmail (application-status sync via Gmail API, read-only) ---
+    gmail_credentials_path: str = field(
+        default_factory=lambda: _env("GMAIL_CREDENTIALS_PATH", str(DATA_DIR / "gmail_credentials.json"))
+    )
+    gmail_token_path: str = field(
+        default_factory=lambda: _env("GMAIL_TOKEN_PATH", str(DATA_DIR / "gmail_token.json"))
+    )
+    gmail_max_results: int = field(default_factory=lambda: int(_env("GMAIL_MAX_RESULTS", "50")))
+    gmail_query: str = field(
+        default_factory=lambda: _env(
+            "GMAIL_QUERY",
+            "newer_than:90d category:primary",
+        )
+    )
+
+    # --- IMAP (simpler email sync: address + App Password, no OAuth) ---
+    imap_host: str = field(default_factory=lambda: _env("IMAP_HOST", "imap.gmail.com"))
+    imap_port: int = field(default_factory=lambda: int(_env("IMAP_PORT", "993")))
+    imap_user: str = field(default_factory=lambda: _env("IMAP_USER", ""))
+    imap_password: str = field(default_factory=lambda: _env("IMAP_PASSWORD", ""))
+    imap_mailbox: str = field(default_factory=lambda: _env("IMAP_MAILBOX", "INBOX"))
+    imap_days: int = field(default_factory=lambda: int(_env("IMAP_DAYS", "90")))
+
     # --- Storage ---
     data_dir: Path = field(default_factory=lambda: Path(_env("AIAPPLY_DATA_DIR", str(DATA_DIR))))
 
@@ -63,6 +86,24 @@ class Settings:
     @property
     def tavily_enabled(self) -> bool:
         return bool(self.tavily_api_key)
+
+    @property
+    def gmail_configured(self) -> bool:
+        """True if OAuth client credentials or a cached token exist on disk."""
+        return Path(self.gmail_credentials_path).exists() or Path(self.gmail_token_path).exists()
+
+    @property
+    def imap_enabled(self) -> bool:
+        return bool(self.imap_user and self.imap_password)
+
+    @property
+    def email_sync_backend(self) -> str:
+        """Which mailbox backend is available: 'imap', 'gmail', or ''."""
+        if self.imap_enabled:
+            return "imap"
+        if self.gmail_configured:
+            return "gmail"
+        return ""
 
 
 settings = Settings()

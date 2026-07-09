@@ -23,13 +23,132 @@ from aiapply_lite.models import Job
 
 _TAG_RE = re.compile(r"<[^>]+>")
 
+# Locations that mean "no fixed country" and should pass any country filter.
+_ANYWHERE_TERMS = ("worldwide", "anywhere", "remote", "global")
+
+# Country -> two-letter Adzuna code and location-name aliases used for
+# best-effort filtering of the keyless (remote-focused) sources.
+_COUNTRY_ALIASES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "united kingdom": ("gb", ("united kingdom", "uk", "england", "britain", "gb")),
+    "uk": ("gb", ("united kingdom", "uk", "england", "britain", "gb")),
+    "germany": ("de", ("germany", "deutschland", "de")),
+    "netherlands": ("nl", ("netherlands", "holland", "nl")),
+    "france": ("fr", ("france", "fr")),
+    "spain": ("es", ("spain", "espana", "es")),
+    "italy": ("it", ("italy", "italia", "it")),
+    "united states": ("us", ("united states", "usa", "us")),
+    "usa": ("us", ("united states", "usa", "us")),
+    "canada": ("ca", ("canada", "ca")),
+    "australia": ("au", ("australia", "au")),
+    "india": ("in", ("india", "in")),
+    "poland": ("pl", ("poland", "polska", "pl")),
+    "ireland": ("ie", ("ireland", "ie")),
+    "sweden": ("se", ("sweden", "scandinavia", "se")),
+    "norway": ("no", ("norway", "scandinavia", "no")),
+    "denmark": ("dk", ("denmark", "scandinavia", "dk")),
+    "switzerland": ("ch", ("switzerland", "ch")),
+    "austria": ("at", ("austria", "at")),
+    "belgium": ("be", ("belgium", "be")),
+    "portugal": ("pt", ("portugal", "pt")),
+    "singapore": ("sg", ("singapore", "sg")),
+    "brazil": ("br", ("brazil", "brasil", "br")),
+    "mexico": ("mx", ("mexico", "mx")),
+    "new zealand": ("nz", ("new zealand", "nz")),
+    "south africa": ("za", ("south africa", "za")),
+}
+
+# Region keywords -> the location aliases that should satisfy them.
+_REGION_ALIASES: dict[str, tuple[str, ...]] = {
+    "europe": (
+        "europe",
+        "eu",
+        "emea",
+        "united kingdom",
+        "uk",
+        "germany",
+        "netherlands",
+        "france",
+        "spain",
+        "italy",
+        "poland",
+        "ireland",
+        "sweden",
+        "norway",
+        "denmark",
+        "switzerland",
+        "austria",
+        "belgium",
+        "portugal",
+        "scandinavia",
+    ),
+    "scandinavia": ("scandinavia", "sweden", "norway", "denmark", "finland"),
+}
+
 
 def _strip_html(text: str) -> str:
     return html.unescape(_TAG_RE.sub(" ", text)).strip()
 
 
-def fetch_jobs(query: str, limit: int = 25, sources: list[str] | None = None) -> list[Job]:
-    """Fetch and merge jobs from all configured sources."""
+def adzuna_country_code(country: str) -> str:
+    """Map a free-text country to a two-letter Adzuna code (fallback: configured)."""
+    key = country.strip().lower()
+    alias = _COUNTRY_ALIASES.get(key)
+    if alias:
+        return alias[0]
+    if len(key) == 2:
+        return key
+    return settings.adzuna_country
+
+
+_WORD_RE = re.compile(r"[a-z0-9]+")
+
+
+def _alias_in(alias: str, loc: str, tokens: set[str]) -> bool:
+    """Match multi-word aliases as substrings and single words as whole tokens.
+
+    Whole-token matching for short aliases (e.g. ``"it"``, ``"in"``, ``"eu"``)
+    avoids substring collisions such as ``"it"`` inside ``"United States"`` or
+    ``"in"`` inside ``"Berlin"``.
+    """
+    if " " in alias:
+        return alias in loc
+    return alias in tokens
+
+
+def _location_matches(location: str, country: str) -> bool:
+    """Best-effort check that a remote job's location suits the target country/region."""
+    country = country.strip().lower()
+    if not country:
+        return True
+    loc = location.lower()
+    tokens = set(_WORD_RE.findall(loc))
+    if any(term in tokens for term in _ANYWHERE_TERMS):
+        return True
+    if country in _REGION_ALIASES:
+        return any(_alias_in(alias, loc, tokens) for alias in _REGION_ALIASES[country])
+    if country in _COUNTRY_ALIASES:
+        return any(_alias_in(alias, loc, tokens) for alias in _COUNTRY_ALIASES[country][1])
+    return _alias_in(country, loc, tokens)
+
+
+def _filter_by_country(jobs: list[Job], country: str) -> list[Job]:
+    if not country.strip():
+        return jobs
+    return [j for j in jobs if _location_matches(j.location, country)]
+
+
+def fetch_jobs(
+    query: str,
+    limit: int = 25,
+    sources: list[str] | None = None,
+    country: str = "",
+) -> list[Job]:
+    """Fetch and merge jobs from all configured sources.
+
+    ``country`` narrows results to a country or region (e.g. ``"Germany"`` or
+    ``"Europe"``): Adzuna queries its country endpoint natively, while the
+    remote-focused sources are location-filtered after fetching.
+    """
 
     sources = sources or settings.job_source_list
     jobs: list[Job] = []
@@ -38,18 +157,18 @@ def fetch_jobs(query: str, limit: int = 25, sources: list[str] | None = None) ->
     for source in sources:
         try:
             if source == "remotive":
-                jobs.extend(_fetch_remotive(query, limit))
+                jobs.extend(_filter_by_country(_fetch_remotive(query, limit), country))
             elif source == "remoteok":
-                jobs.extend(_fetch_remoteok(query, limit))
+                jobs.extend(_filter_by_country(_fetch_remoteok(query, limit), country))
             elif source == "adzuna" and settings.adzuna_enabled:
-                jobs.extend(_fetch_adzuna(query, limit))
+                jobs.extend(_fetch_adzuna(query, limit, country))
             elif source == "mock":
-                jobs.extend(_fetch_mock(query, limit))
+                jobs.extend(_filter_by_country(_fetch_mock(query, limit), country))
         except requests.RequestException as exc:  # pragma: no cover - network
             errors.append(f"{source}: {exc}")
 
     if not jobs:
-        jobs = _fetch_mock(query, limit)
+        jobs = _filter_by_country(_fetch_mock(query, limit), country)
 
     return _dedupe(jobs)[:limit]
 
@@ -120,8 +239,8 @@ def _fetch_remoteok(query: str, limit: int) -> list[Job]:
     return jobs
 
 
-def _fetch_adzuna(query: str, limit: int) -> list[Job]:
-    country = settings.adzuna_country
+def _fetch_adzuna(query: str, limit: int, country: str = "") -> list[Job]:
+    country_code = adzuna_country_code(country) if country else settings.adzuna_country
     params: dict[str, str | int] = {
         "app_id": settings.adzuna_app_id,
         "app_key": settings.adzuna_app_key,
@@ -130,7 +249,7 @@ def _fetch_adzuna(query: str, limit: int) -> list[Job]:
         "content-type": "application/json",
     }
     resp = requests.get(
-        f"https://api.adzuna.com/v1/api/jobs/{country}/search/1",
+        f"https://api.adzuna.com/v1/api/jobs/{country_code}/search/1",
         params=params,
         timeout=20,
     )
@@ -199,6 +318,32 @@ def _fetch_mock(query: str, limit: int) -> list[Job]:
                 "APIs. Docker, GitHub Actions. Agile team."
             ),
             tags=["react", "typescript", "node.js", "graphql"],
+        ),
+        Job(
+            source="mock",
+            external_id="mock-4",
+            title="Senior Big Data Engineer",
+            company="Rhein Data",
+            location="Berlin, Germany",
+            url="https://example.com/jobs/mock-4",
+            description=(
+                "Build streaming pipelines with Apache Kafka, PySpark and Airflow "
+                "on GCP BigQuery. Python and SQL. Data governance experience."
+            ),
+            tags=["python", "kafka", "spark", "gcp", "airflow"],
+        ),
+        Job(
+            source="mock",
+            external_id="mock-5",
+            title="Data Platform Engineer",
+            company="Delta Analytics",
+            location="Amsterdam, Netherlands",
+            url="https://example.com/jobs/mock-5",
+            description=(
+                "Design data lake and ETL/ELT on Azure Synapse and Databricks. "
+                "PySpark, SQL, Docker, CI/CD. Big data at scale."
+            ),
+            tags=["python", "spark", "azure", "databricks", "sql"],
         ),
     ]
     q = query.lower()
