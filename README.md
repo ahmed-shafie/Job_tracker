@@ -5,8 +5,9 @@ run on your own PC with no per-use cost and full privacy.
 
 ## Features
 
-- **My CV** — paste your resume once; it's parsed (skills, title, years) and saved locally.
-- **Job Search + Fit Score** — search real listings and get a 0–100 match score per job
+- **My CV** — **upload a PDF** (or paste text); it's parsed (skills, title, years) and saved locally.
+- **Job Search + Fit Score** — search real listings, optionally **filtered by country or
+  region** (e.g. `Germany`, `UK`, `Europe`), and get a 0–100 match score per job
   (semantic similarity via embeddings + hard-skill keyword overlap), with a "what matched /
   what's missing" breakdown.
 - **Company Deep-Dive** — what a company does, its history, products, tech stack and recent news.

@@ -47,10 +47,24 @@ def tab_cv() -> None:
     st.header("My CV")
     profile = _get_profile()
     default_text = profile.raw_text if profile else ""
-    text = st.text_area("Paste your CV / resume text", value=default_text, height=300)
+
+    uploaded = st.file_uploader("Upload your CV (PDF or .txt)", type=["pdf", "txt"])
+    if uploaded is not None:
+        try:
+            extracted = cv.extract_text_from_file(uploaded.getvalue(), uploaded.name)
+        except cv.CVParseError as exc:
+            st.error(str(exc))
+        else:
+            if extracted:
+                default_text = extracted
+                st.success(f"Loaded {len(extracted)} characters from {uploaded.name}.")
+            else:
+                st.warning("No text could be extracted (is the PDF a scanned image?).")
+
+    text = st.text_area("CV / resume text", value=default_text, height=300)
     if st.button("Parse & save CV", type="primary"):
         if not text.strip():
-            st.warning("Please paste your CV text first.")
+            st.warning("Please upload or paste your CV text first.")
             return
         with st.spinner("Parsing CV..."):
             parsed = cv.parse_cv(text)
@@ -73,13 +87,25 @@ def tab_search() -> None:
     profile = _get_profile()
     if not profile or not profile.raw_text:
         st.info("Add your CV in the 'My CV' tab first for accurate scoring.")
-    query = st.text_input("Search jobs (role, skill, keyword)", value="python")
+    col_q, col_c = st.columns([2, 1])
+    query = col_q.text_input("Search jobs (role, skill, keyword)", value="python")
+    country = col_c.text_input(
+        "Country / region",
+        value="",
+        placeholder="e.g. Germany, UK, Europe",
+        help="Leave blank to search everywhere. Region names like 'Europe' are supported.",
+    )
     limit = st.slider("Max results", 5, 50, 20)
     if st.button("Search", type="primary"):
         with st.spinner("Fetching and scoring jobs..."):
-            found = jobs.fetch_jobs(query, limit=limit)
+            found = jobs.fetch_jobs(query, limit=limit, country=country)
             results = matching.score_jobs(profile or CVProfile(), found)
             st.session_state["results"] = results
+        if not found:
+            st.warning(
+                f"No jobs matched '{country}'. Try a broader region (e.g. 'Europe') "
+                "or leave the country blank."
+            )
     _render_results(st.session_state.get("results", []))
 
 

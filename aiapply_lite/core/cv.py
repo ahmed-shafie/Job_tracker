@@ -7,17 +7,44 @@ gracefully without a model.
 
 from __future__ import annotations
 
+import io
 import re
+
+import pdfplumber
 
 from aiapply_lite.core import keywords
 from aiapply_lite.core.llm import LLMError, OllamaClient, get_client
 from aiapply_lite.models import CVProfile
+
+
+class CVParseError(Exception):
+    """Raised when a CV file cannot be read."""
+
 
 _CV_SYSTEM = (
     "You are a resume parser. Extract structured fields from the CV text. "
     "Return JSON with keys: name, title, summary, skills (array of strings), "
     "years_experience (number), titles_held (array), education (array)."
 )
+
+
+def extract_text_from_file(data: bytes, filename: str) -> str:
+    """Extract plain text from an uploaded CV file (PDF or plain text)."""
+    name = filename.lower()
+    if name.endswith(".pdf"):
+        return _extract_pdf_text(data)
+    return data.decode("utf-8", errors="ignore")
+
+
+def _extract_pdf_text(data: bytes) -> str:
+    try:
+        pages: list[str] = []
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            for page in pdf.pages:
+                pages.append(page.extract_text() or "")
+        return "\n".join(pages).strip()
+    except Exception as exc:  # noqa: BLE001 - surface any PDF read failure to the UI
+        raise CVParseError(f"Could not read PDF: {exc}") from exc
 
 
 def parse_cv(text: str, client: OllamaClient | None = None) -> CVProfile:
