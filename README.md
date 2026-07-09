@@ -33,7 +33,7 @@ Everything runs against a **local Ollama** model by default, so there are no API
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp aiapply_lite/.env.example .env   # optional; sensible defaults otherwise
+cp .env.example .env   # optional; sensible defaults otherwise
 ```
 
 ## Run
