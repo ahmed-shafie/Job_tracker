@@ -17,8 +17,9 @@ from datetime import datetime, timezone  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from aiapply_lite.config import settings  # noqa: E402
-from aiapply_lite.core import apply, cv, generate, jobs, matching, roadmap, storage  # noqa: E402
+from aiapply_lite.core import apply, cv, email_sync, generate, jobs, matching, roadmap, storage  # noqa: E402
 from aiapply_lite.core.company import research_company  # noqa: E402
+from aiapply_lite.core.gmail_client import GmailError, gmail_available  # noqa: E402
 from aiapply_lite.core.llm import get_client  # noqa: E402
 from aiapply_lite.models import (  # noqa: E402
     APPLICATION_STATUSES,
@@ -258,6 +259,52 @@ def tab_company() -> None:
             st.caption("Sources: " + ", ".join(report.sources))
 
 
+def _render_inbox_sync() -> None:
+    """Gmail sync control: scan the inbox and propose status changes to confirm."""
+    with st.expander("Sync from email (Gmail)", expanded=False):
+        if not gmail_available():
+            st.info(
+                "Gmail sync needs the Google client libraries. Install with:\n\n"
+                "`pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib`"
+            )
+            return
+        if not settings.gmail_configured:
+            st.info(
+                "Add your Gmail OAuth client file (Google Cloud → APIs & Services → Credentials → "
+                "OAuth client ID, type **Desktop app**) at "
+                f"`{settings.gmail_credentials_path}`, then click Scan. First scan opens a browser "
+                "for one-time read-only consent."
+            )
+        st.caption(f"Query: `{settings.gmail_query}` (read-only, last {settings.gmail_max_results} messages)")
+        if st.button("Scan inbox", key="gmail_scan"):
+            try:
+                with st.spinner("Reading recent emails and matching to your applications..."):
+                    result = email_sync.scan_inbox()
+                st.session_state["gmail_signals"] = result.signals
+                st.session_state["gmail_scanned"] = result.scanned
+            except GmailError as exc:
+                st.error(str(exc))
+                return
+
+        signals = st.session_state.get("gmail_signals")
+        if signals is not None:
+            scanned = st.session_state.get("gmail_scanned", 0)
+            if not signals:
+                st.success(f"Scanned {scanned} emails — no new status changes detected.")
+            else:
+                st.write(f"Scanned {scanned} emails. Proposed updates:")
+                for sig in signals:
+                    st.write(
+                        f"- **{sig.company}** ({sig.title}): {sig.old_status} → **{sig.new_status}** "
+                        f"— _{sig.subject or sig.matched_phrase}_"
+                    )
+                if st.button("Apply these updates", type="primary", key="gmail_apply"):
+                    updated = email_sync.apply_signals(signals)
+                    st.session_state.pop("gmail_signals", None)
+                    st.success(f"Updated {updated} application(s) from your inbox.")
+                    st.rerun()
+
+
 def tab_applications() -> None:
     st.header("Applications")
     records = storage.load_applications()
@@ -271,6 +318,8 @@ def tab_applications() -> None:
     for rec in records:
         by_status[rec.status] = by_status.get(rec.status, 0) + 1
     st.caption(" · ".join(f"{status}: {count}" for status, count in by_status.items()))
+
+    _render_inbox_sync()
 
     changed = False
     for idx, rec in enumerate(records):
