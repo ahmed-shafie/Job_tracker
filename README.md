@@ -13,12 +13,17 @@ run on your own PC with no per-use cost and full privacy.
 - **Company Deep-Dive** — what a company does, its history, products, tech stack and recent news.
 - **Success Roadmap** — a personalized gap analysis + 30/60/90-day plan to land and succeed
   in a specific role at a specific company.
-- **Tailored resume + cover letter** — generated per job posting.
+- **Apply kit** — per job: a tailored resume + cover letter (downloadable), an **auto-fill field
+  pack** (name, email, phone, links, "why this role") to paste into any ATS, and an
+  **"Open application page"** button to the employer's own form.
+- **Applications tracker** — save jobs and move them through `Saved → Applied → Interviewing →
+  Offer / Rejected`, with the tailored documents and notes kept per application.
 
 Everything runs against a **local Ollama** model by default, so there are no API keys or costs.
 
 > **Note on auto-apply:** this tool intentionally does **not** auto-submit applications to
-> LinkedIn/Indeed etc. — that violates their terms of service. It's a "prepare & assist" tool.
+> LinkedIn/Indeed etc. — that violates their terms of service. It's a "prepare & assist" tool:
+> it generates your documents and pre-fills the answers, then you submit on the employer's site.
 
 ## Requirements
 

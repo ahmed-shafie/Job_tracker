@@ -20,3 +20,4 @@ env/
 aiapply_lite/data/outputs/
 aiapply_lite/data/jobs/
 aiapply_lite/data/profile.yaml
+aiapply_lite/data/applications.json
